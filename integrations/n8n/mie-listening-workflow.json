@@ -1,0 +1,119 @@
+{
+  "name": "MIE listening feed",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "mie-listening",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook (app pulls from here)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "mie-listening"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Edit this list: the feeds you want to listen to.\nconst feeds = [\n  'https://www.example-travel-blog.com/feed',\n  'https://news.example.org/travel/rss',\n];\nreturn feeds.map(url => ({ json: { url } }));"
+      },
+      "name": "Feed list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "name": "Read RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Shape RSS items into Marketing Intelligence Engine observations.\n// product_ids is left empty; link items to products in the app, or add an AI node before this one.\nconst strip = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\nconst observations = $input.all().slice(0, 50).map(({ json }) => ({\n  title: json.title || '',\n  summary: strip(json.contentSnippet || json.content || json.description).slice(0, 600),\n  link: json.link || '',\n  observed_date: (json.isoDate || json.pubDate || '').slice(0, 10),\n  source: json.link || '',\n  product_ids: [],\n  themes: (json.categories || []).slice(0, 4),\n}));\nreturn [{ json: { observations } }];"
+      },
+      "name": "Map to observations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook (app pulls from here)": {
+      "main": [
+        [
+          {
+            "node": "Feed list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Feed list": {
+      "main": [
+        [
+          {
+            "node": "Read RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read RSS": {
+      "main": [
+        [
+          {
+            "node": "Map to observations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map to observations": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {}
+}
