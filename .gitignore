@@ -1,7 +1,16 @@
+# Local environment and secrets
 .env
 .venv/
-__pycache__/
+.streamlit/secrets.toml
+
+# Local data (each user's workspace stays on their machine)
 *.db
 *.sqlite*
 exports/
-.streamlit/secrets.toml
+
+# Generated files
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+Thumbs.db
