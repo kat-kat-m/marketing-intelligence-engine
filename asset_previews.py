@@ -107,7 +107,7 @@ def render_preview(entry,draft,brand='Your company',key='asset'):
 def render_proposal_design(store,entry,products):
     from campaign_assets import eligible_proposal
     ready=eligible_proposal(entry,store)
-    st.caption('Approve this proposal to start designing its campaign in Creative.' if not ready else 'Your proposal is ready for design. Copy, images and links are edited in Creative.')
+    st.caption('Approve this proposal to start designing its campaign in step 4, Create content.' if not ready else 'Your proposal is ready for design. Copy, images and links are edited in Creative.')
     if st.button('Go to design',icon=':material/palette:',type='primary',disabled=not ready,key='design_'+entry['id']):
         st.session_state['creative_proposal']=entry['id']
         st.session_state['next_step' if entry.get('synthetic') else 'company_next']='4 · Campaign assets'

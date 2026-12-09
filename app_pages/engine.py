@@ -10,9 +10,13 @@ if not calendar_focus:
     st.html('<div class="brand"><span class="brand-mark">m.</span><span class="brand-label">Marketing Intelligence Engine</span><span class="brand-sub">The strategy workspace</span></div>')
 
 workspace_host = st.sidebar if calendar_focus else st
-workspace=workspace_host.segmented_control('Choose your workspace',['Set up your company','Try a demo workspace'],default='Set up your company',key='workspace_mode')
+st.session_state.setdefault('workspace_mode','Try a demo workspace')
+workspace=workspace_host.segmented_control('Workspace',['Try a demo workspace','Set up your company'],key='workspace_mode',
+                                           format_func=lambda x:{'Try a demo workspace':'Demo: Field & Compass Travel','Set up your company':'My company'}[x])
+if not workspace:
+    workspace='Try a demo workspace'
 if workspace=='Try a demo workspace':
-    (st.sidebar if calendar_focus else st).info('Travel company demo · Field & Compass Travel is fictional. Its sample data, signals and November 2026 calendar are kept separately from your company.')
+    (st.sidebar if calendar_focus else st).caption(':material/science: Fictional travel company. All products, sales, signals and results are made up. Your own company workspace is kept separately.')
     import runpy
     runpy.run_path(str(ROOT / 'demo_workspace.py'))
 else:

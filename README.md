@@ -10,10 +10,10 @@ Most AI marketing tools generate content fast and leave the marketer to work out
 
 | Step | What happens |
 |---|---|
-| **1 · Intelligence** | Scan your website for a draft brand profile, import your product catalogue, record campaigns and competitors, and **listen**: read RSS feeds and pages (or pull from n8n) into dated observations linked to products. |
-| **2 · Direction** | Choose objective, audience, channels, dates and rhythm. Rank planning priorities. Constraints such as launch dates, inventory and offer terms are always enforced. |
-| **3 · Plan** | Review calendar proposals with their evidence. **Draft with AI** writes the rationale, copy and a testable prediction, citing evidence IDs like `[P03] [S01]`. Unknown citations and numbers missing from the evidence are flagged. Approve, reject or leave feedback; AI redrafts use your feedback. |
-| **4 · Creative** | Turn approved proposals into email and social creative, preview it, approve it separately and export it. |
+| **1 · Gather evidence** | Scan your website for a draft brand profile, import your product catalogue, record campaigns and competitors, and **listen**: read RSS feeds and pages (or pull from n8n) into dated observations linked to products. |
+| **2 · Set direction** | Choose objective, audience, channels, dates and rhythm. Rank planning priorities. Constraints such as launch dates, inventory and offer terms are always enforced. |
+| **3 · Review plan** | Review calendar proposals with their evidence. **Draft with AI** writes the rationale, copy and a testable prediction, citing evidence IDs like `[P03] [S01]`. Unknown citations and numbers missing from the evidence are flagged. Approve, reject or leave feedback; AI redrafts use your feedback. |
+| **4 · Create content** | Turn approved proposals into email and social creative, preview it, approve it separately and export it. |
 | **5 · Learn** | Import results from your email or social platform. Each result is pinned to the proposal version that ran and compared with a baseline. Learnings feed the next AI drafts and become new questions to listen for. |
 
 ## What makes it different
@@ -27,7 +27,9 @@ Most AI marketing tools generate content fast and leave the marketer to work out
 
 **Windows:** double-click `Open Planner.cmd`. **macOS/Linux:** `./run.sh`. The first run creates a virtual environment and installs dependencies. The app opens at http://127.0.0.1:8501.
 
-Choose **Try a demo workspace** for the fictional travel company, or **Set up your company** to use your own data. Workspaces are stored in local SQLite files that are git-ignored.
+Choose **Try the demo** for the fictional travel company, or **Use my own company**. The demo always plans the current month: its sample dates are moved forward automatically. Use **Build the demo plan now** to jump straight to a finished calendar.
+
+Run locally, workspaces are saved in git-ignored SQLite files. On a hosted copy (Streamlit Community Cloud), each visitor gets a private workspace that is cleared after a few hours, so visitors never see each other's data. Set `MIE_PRIVATE_SESSIONS=1` or `0` to force either behaviour.
 
 ### Turn on AI drafting (optional)
 
@@ -45,6 +47,7 @@ Import `integrations/n8n/mie-listening-workflow.json` into n8n, list your feeds,
 
 ```
 app.py, app_pages/        Entry point, About page and engine router
+plan_window.py            Planning month, demo date shifting and per-visitor storage
 company_workspace.py      Your-company workflow (steps 1–5)
 demo_workspace.py         Fictional travel demo workflow (steps 1–5)
 planner.py                Rules, constraints and SQLite store (demo)
@@ -70,6 +73,6 @@ CI runs the same checks on every push. The AI and listening tests use fake respo
 
 ## Status and limits
 
-This is a working prototype, not a hosted service. There are no user accounts; reviewer names are typed, not authenticated. Nothing is published, sent or activated. Exports are for you to load into your own email or social tools. The travel demo's company, products, sales, signals and results are fictional.
+This is a working prototype. A public demo can be hosted free on Streamlit Community Cloud, but there are no user accounts; reviewer names are typed, not authenticated. Nothing is published, sent or activated. Exports are for you to load into your own email or social tools. The travel demo's company, products, sales, signals and results are fictional.
 
 See [docs/BUILD-RULES.md](docs/BUILD-RULES.md) for detailed behaviour by section.

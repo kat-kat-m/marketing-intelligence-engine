@@ -2,6 +2,13 @@
 
 Dated build notes. Current behaviour is described in [BUILD-RULES.md](BUILD-RULES.md).
 
+## 9 December 2026 · Hosted demo, rolling dates and guided flow
+
+- Private workspaces on the hosted demo: each visitor gets their own data, cleared after a few hours. Local runs still save to this computer.
+- The demo always plans the current month. Sample dates and written dates (such as the sale name and launch terms) move forward together, so the story stays the same. The planning window now comes from the workbook's `planning_month` setting instead of a fixed November 2026.
+- Clearer flow: plain step names (Gather evidence, Set direction, Review plan, Create content, Learn), a short "what to do here" guide on every step, a key-facts summary in step 1, a one-click **Build the demo plan now**, **Restart the demo**, and primary "Continue to step N" buttons.
+- About page rewritten around one path: **Try the demo** or **Use my own company**. The engine opens on the demo by default.
+
 ## 20 November 2026 · AI layer, listening and Learn
 
 - Optional evidence-grounded AI drafting (rationale, copy, testable prediction) with citation and number checks. AI output is saved as a new version and clears approval. Bulk drafting skips approved proposals.

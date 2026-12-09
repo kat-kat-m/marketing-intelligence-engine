@@ -20,6 +20,8 @@ from asset_previews import render_proposal_design
 from ai_ui import render_ai_panel, render_bulk_ai
 from listening_ui import render_listening
 from learn_ui import render_learn
+from workflow_ui import step_guide
+from plan_window import workspace_path, month_start, month_end, shared_storage
 
 STEPS = ['1 · Connect data sources', '2 · Strategy & controls', '3 · Calendar output', '4 · Campaign assets', '5 · Learn']
 TEMPLATE = 'product_id,name,audience,description\nP01,Example service,Small business owners,Describe the service using verified facts\n'
@@ -100,7 +102,7 @@ def propose(profile, products, controls, sources, observations=()):
 
 @st.dialog('Campaign proposal',width='large')
 def edit_company_proposal(selected):
-    store=Store(ROOT/'company.sqlite')
+    store=Store(workspace_path('company',ROOT))
     try:
         entries=store.entries()
         products=store.get('catalog',[])
@@ -171,7 +173,7 @@ def edit_company_proposal(selected):
 
 
 def render():
-    store = Store(ROOT / 'company.sqlite')
+    store = Store(workspace_path('company', ROOT))
     try:
         _render(store)
     finally:
@@ -186,11 +188,15 @@ def _render(store):
     profile = store.get('profile', {})
     products = store.get('catalog', [])
     sources = store.get('sources', [])
-    st.caption(('Workspace: '+profile['name'] if profile else 'Your company workspace')+' · Saved on this computer · Rules-based plan with optional AI drafting · Nothing is published or sent')
+    saved_where='Saved on this computer' if shared_storage() else 'Private to you · Cleared when you leave · Do not enter confidential information'
+    st.caption(('Workspace: '+profile['name'] if profile else 'Your company workspace')+' · '+saved_where+' · Nothing is published or sent')
     step = workflow_panel(STEPS,'company_step')
     if step == STEPS[0]:
-        st.subheader('Connect relevant data sources')
-        st.write('Tell us about your company, add your products or services, and collect the news, data and insights that matter to your market.')
+        step_guide(1,'Gather evidence','The plan is built from your facts: who you are, what you sell and what your market is talking about.',
+                   ['Enter your company name and website, then click **Read website & draft profile**. Check the draft and save it.',
+                    'Under **Business information**, download the template, add your products or services and upload it.',
+                    'Optional: add sources, listening, competitors and campaigns below. Then click **Continue**.'],
+                   tip='Just exploring? Switch to the demo at the top to see a finished example first.')
         with st.container(border=True):
             st.subheader('Scan your company website', anchor='company-website')
             from website_profile import TEST_PAGE_LIMIT
@@ -365,21 +371,23 @@ def _render(store):
         if not profile or not products:
             st.caption('Save your company and import at least one product or service to continue. Or select Try a demo workspace above.')
     elif step == STEPS[1]:
-        st.subheader('Set your strategy and controls')
+        step_guide(2,'Set direction','Choose who to reach, what to achieve and when to show up.',
+                   ['Pick an objective and audience, and paste your brand voice if you have one.',
+                    'Choose channels, plan dates and publishing days.',
+                    'Click **Save settings & build calendar**.'])
         if not profile or not products:
             st.info('Start by saving your company and importing products or services.')
             st.button('Connect data sources',on_click=go,args=(STEPS[0],))
             return
         old=store.get('controls',{})
-        st.write('Choose who to reach, what to achieve and when to show up.')
         with st.form('company_controls'):
             goal=st.selectbox('Primary objective',['Awareness','Acquisition','Retention / targeted interest'],index=['Awareness','Acquisition','Retention / targeted interest'].index(old.get('goal','Awareness')))
             audience=st.text_input('Target audience',old.get('audience',''),help='Leave blank to use each product’s audience.')
             voice=st.text_area('Brand voice and writing guidance',old.get('voice',profile.get('brand_voice','')),help='Guides AI drafts when AI is turned on, and is saved with each recommendation for review.')
             channels=st.multiselect('Output channels',CHANNELS,default=old.get('channels',['Email']))
             cols=st.columns(2)
-            start=cols[0].date_input('Plan starts',date.fromisoformat(old.get('start','2026-11-01')))
-            end=cols[1].date_input('Plan ends',date.fromisoformat(old.get('end','2026-11-30')))
+            start=cols[0].date_input('Plan starts',date.fromisoformat(old.get('start',month_start().isoformat())))
+            end=cols[1].date_input('Plan ends',date.fromisoformat(old.get('end',month_end(month_start()).isoformat())))
             weekdays=st.multiselect('Publishing days',['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],default=[['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][i] for i in old.get('weekdays',[1])])
             st.caption('One suggestion per selected channel on each selected day. Products rotate evenly. Research notes support related products; links are not fetched. Existing entries are retained when you rebuild.')
             if st.form_submit_button('Save settings & build calendar',type='primary'):
@@ -399,7 +407,10 @@ def _render(store):
                     st.rerun()
         st.button('Back to data sources',on_click=go,args=(STEPS[0],))
     elif step == STEPS[2]:
-        st.subheader('Your recommended marketing calendar')
+        step_guide(3,'Review plan','Each card is a proposal with the reasons behind it. You decide what goes ahead.',
+                   ['Click **View proposal** on a card to see its evidence and edit it.',
+                    'Try **Draft with AI** if it is turned on. Unsupported claims are flagged.',
+                    'Approve the proposals you want, then continue to step 4.'])
         if 'company_notice' in st.session_state:
             st.success(st.session_state.pop('company_notice'))
         entries=store.entries()
@@ -426,12 +437,16 @@ def _render(store):
             columns=st.columns(2)
             for col,entry in zip(columns,entries[offset:min(offset+2,page*4+4)]):
                 with col:
-                    proposal_card(entry,products,store,ROOT/'company.sqlite',edit_company_proposal,reviewer,prefix='company')
+                    proposal_card(entry,products,store,workspace_path('company',ROOT),edit_company_proposal,reviewer,prefix='company')
         st.download_button('Download calendar for review',pd.DataFrame(entries).to_csv(index=False),'company-calendar-review.csv','text/csv')
         st.button('Adjust strategy & controls',on_click=go,args=(STEPS[1],))
-        st.button('Continue to Creative',on_click=go,args=(STEPS[3],))
+        st.button('Continue to Create content',on_click=go,args=(STEPS[3],))
     elif step==STEPS[3]:
+        step_guide(4,'Create content','Approved proposals become email and social creative, with a separate content approval.',
+                   ['Choose an approved proposal from the list.','Edit, preview, approve and export. Nothing is sent from here.'])
         render_assets(store,products)
         st.button('Continue to Learn',icon=':material/insights:',on_click=go,args=(STEPS[4],))
     elif step==STEPS[4]:
+        step_guide(5,'Learn','Bring results back, compare them with a baseline and your prediction, and choose what to look for next.',
+                   ['Download the results template, fill it in from your email or social platform and upload it.','Read the learnings and add the next questions to Listening.'])
         render_learn(store,'company')

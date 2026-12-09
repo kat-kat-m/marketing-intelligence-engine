@@ -7,7 +7,6 @@ from results_loop import METRICS, TEMPLATE_COLUMNS, ai_questions, demo_results, 
 
 
 def render_learn(store, key, demo=False):
-    st.title(':material/insights: Learn')
     st.caption('Link results to the proposal version that ran, compare against a baseline, and turn what you see into the next question to listen for. '
                'Results describe what happened; they do not prove the content caused it.')
     entries = store.entries()
@@ -70,4 +69,4 @@ def render_learn(store, key, demo=False):
     chosen = st.multiselect('Questions to add to Listening', suggestions, default=suggestions[:2], key=key + '_q_pick')
     if st.button('Add to listening prompts', key=key + '_q_save', disabled=not chosen):
         store.put('listening_prompts', list(dict.fromkeys(store.get('listening_prompts', []) + chosen)))
-        st.success('Added. They appear at the top of Listening in Intelligence.')
+        st.success('Added. They appear at the top of Listening in step 1, Gather evidence.')

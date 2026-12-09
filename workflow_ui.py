@@ -1,7 +1,7 @@
 """Shared, numbered workflow navigation."""
 import streamlit as st
 
-LABELS = ['Intelligence', 'Direction', 'Plan', 'Creative', 'Learn']
+LABELS = ['Gather evidence', 'Set direction', 'Review plan', 'Create content', 'Learn']
 ICONS = [':material/hub:', ':material/tune:', ':material/calendar_month:', ':material/palette:', ':material/insights:']
 
 
@@ -33,3 +33,15 @@ def workflow_panel(steps, key, host=st):
                           type='primary' if i==index else 'secondary', width='stretch',
                           on_click=choose, args=(steps[i],))
     return st.session_state.get(key,steps[0])
+
+
+def step_guide(number, title, purpose, todo, tip=None, host=st):
+    """Plain-language banner: where you are, why this step exists and what to do now."""
+    with host.container(border=True, key=f'guide_{number}_{title[:12].replace(" ", "_")}'):
+        st.caption(f'Step {number} of 5')
+        st.markdown(f'### {title}')
+        st.write(purpose)
+        st.markdown('**What to do here**')
+        st.markdown('\n'.join(f'{i}. {item}' for i, item in enumerate(todo, 1)))
+        if tip:
+            st.caption(':material/lightbulb: ' + tip)
