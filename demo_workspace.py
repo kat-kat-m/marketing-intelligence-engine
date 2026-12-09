@@ -6,7 +6,8 @@ import pandas as pd
 import streamlit as st
 from planner import ROOT, Store, validate, constraints, generate, opportunities
 from review_ui import proposal_summary, CHANNELS, AD_CHANNELS, proposal_card, feedback_form
-from workflow_ui import workflow_panel
+from workflow_ui import workflow_panel, step_guide
+from plan_window import data_window, window_label, month_start, shift_demo_data, workspace_path, reset_workspace, shared_storage
 from proposal_context import EMAIL_OBJECTIVES, OTHER_OBJECTIVES, SEND_TIME, SEND_ZONE, demo_context, normalize_saved_email
 from competitor_report import render_competitors
 from channel_icons import channel_heading
@@ -23,12 +24,13 @@ from learn_ui import render_learn
 
 @st.dialog('Campaign proposal',width='large')
 def edit_proposal(selected):
-    store=Store()
+    store=Store(DB)
     data=store.get('inputs')
+    window_start,window_end=data_window(data)
     try:
         current=next((e for e in store.entries() if e['id']==selected),None)
         current=normalize_saved_email(current,store,data)
-        base=current or dict(id='MAN-'+uuid.uuid4().hex[:12],date='2026-11-01',channel='Email',audience='Culture seekers',objective='Branding',topic='',product_ids=[],campaign_id='',source_ids=[],rationale='',terms='',offer='',synthetic=True,stale=False)
+        base=current or dict(id='MAN-'+uuid.uuid4().hex[:12],date=window_start.isoformat(),channel='Email',audience='Culture seekers',objective='Branding',topic='',product_ids=[],campaign_id='',source_ids=[],rationale='',terms='',offer='',synthetic=True,stale=False)
         if current is None:
             base['channel']=st.selectbox('Choose channel for new proposal',CHANNELS,index=0)
             base['objective']='Branding' if base['channel']=='Email' else 'Awareness'
@@ -50,7 +52,7 @@ def edit_proposal(selected):
                 audience=st.text_input('Audience segment',context['audience'])
                 market=region_input(store,base)
                 cols=st.columns(3)
-                scheduled=cols[0].date_input('Send date',date.fromisoformat(base['date']),min_value=date(2026,11,1),max_value=date(2026,11,30))
+                scheduled=cols[0].date_input('Send date',date.fromisoformat(base['date']),min_value=window_start,max_value=window_end)
                 send_time=cols[1].time_input('Suggested send time',time.fromisoformat(base.get('send_time',SEND_TIME)))
                 zones=[SEND_ZONE,'America/Chicago','America/Denver','America/Los_Angeles','Europe/London','UTC']
                 zone=base.get('send_timezone',SEND_ZONE)
@@ -96,10 +98,60 @@ def edit_proposal(selected):
     finally:
         store.db.close()
 
-store = Store()
+DB = workspace_path('demo', ROOT)
+
+
+def seed_demo(store):
+    store.import_data(shift_demo_data(validate(pd.read_excel(ROOT / 'synthetic-travel-inputs.xlsx', sheet_name=None))))
+    store.put('demo_seed_month', month_start().isoformat())
+    store.put('custom_workbook', False)
+
+
+store = Store(DB)
+seeded = store.get('demo_seed_month')
+if store.get('inputs') is not None and seeded != month_start().isoformat() and not store.get('custom_workbook', False):
+    # The sample month has rolled over: start the fictional demo again for the new month.
+    store.db.close()
+    reset_workspace('demo', ROOT)
+    store = Store(DB)
 if store.get('inputs') is None:
-    store.import_data(validate(pd.read_excel(ROOT / 'synthetic-travel-inputs.xlsx', sheet_name=None)))
+    seed_demo(store)
 data = store.get('inputs')
+plan_first, plan_last = data_window(data)
+plan_label = window_label(plan_first)
+sale = next((c for c in data['Campaigns'] if int(c['priority']) == 1), None)
+launch = next((c for c in data['Campaigns'] if int(c['priority']) == 2), None)
+
+
+def quick_build():
+    store = Store(DB)
+    try:
+        _quick_build(store)
+    finally:
+        store.db.close()
+
+
+def _quick_build(store):
+    settings = store.get('frequency', {'social': 3, 'email': 1, 'sale_email': 2})
+    store.put('frequency', settings)
+    existing = {e['id'] for e in store.entries()}
+    added = 0
+    from priority_editor import DEFAULT_ORDER
+    for e in generate(data, **settings, priority_order=store.get('priority_order', DEFAULT_ORDER)):
+        e = align(e, store.get('campaign_briefs', []), store.get('planning_market', 'US'))
+        if e['id'] not in existing and not constraints(e, data):
+            store.save(e)
+            added += 1
+    st.session_state['build_notice'] = f'Built a plan with {added} new proposals. Click any entry in the calendar to see why it was suggested.'
+    st.session_state['next_step'] = steps[2]
+
+
+def restart_demo():
+    store.db.close()
+    reset_workspace('demo', ROOT)
+    for key in ['workflow_step', 'next_step', 'build_notice']:
+        st.session_state.pop(key, None)
+
 steps=['1 · Data inputs','2 · Planning controls','3 · Calendar output','4 · Campaign assets','5 · Learn']
 if 'next_step' in st.session_state:
     st.session_state['workflow_step']=st.session_state.pop('next_step')
@@ -107,15 +159,43 @@ step=workflow_panel(steps,'workflow_step')
 def navigate(target):
     st.session_state['workflow_step']=target
 
+with st.sidebar:
+    st.markdown('**Demo: Field & Compass Travel**')
+    st.caption(f'Planning {plan_label}. ' + ('Your changes are private to you and clear when you leave.' if not shared_storage() else 'Changes are saved on this computer.'))
+    st.button('Restart the demo', icon=':material/restart_alt:', on_click=restart_demo, help='Clear your changes and start again with fresh sample data.')
+
 if step==steps[0]:
-    st.subheader('1. Bring your information together')
-    st.write('Explore the facts behind your next campaign, or bring in a new workbook.')
-    st.caption('A successful import is saved locally. Failed imports leave your last valid data intact. Changed inputs mark existing entries stale and remove approval.')
+    if not store.entries():
+        with st.container(border=True):
+            st.markdown('#### :material/bolt: In a hurry? See the finished plan first')
+            st.write(f'Build a {plan_label} calendar with the recommended settings, then explore it. You can come back and change anything.')
+            st.button('Build the demo plan now', type='primary', icon=':material/auto_awesome:', on_click=quick_build)
+    step_guide(1, 'Gather evidence',
+               f'Field & Compass Travel (fictional) wants to plan its marketing for {plan_label}. The engine starts from the business facts, not a blank page.',
+               ['Look at the four numbers below: this is everything the plan will be based on.',
+                'Skim the key facts. They are why some trips get promoted and others do not.',
+                'Click **Continue** when you are ready. The other evidence sources are optional.'],
+               tip='Nothing here is real. Everything is sample data for a made-up company.')
     counts=st.columns(4)
     for col,name,label in zip(counts,['Products','Sales','Campaigns','Signals'],['Products','Sales records','Campaigns','Market signals']):
         col.metric(label,len(data[name]))
+    products_by_id={p['product_id']:p for p in data['Products']}
+    low=[p for p in data['Products'] if int(p['available_seats'])<=3]
+    ranked=opportunities(data)
+    top=next((r for r in ranked if r[1] is not None and r[1]>0),None)
+    facts=[]
+    if sale: facts.append(f":material/sell: **{sale['name']}** runs {sale['start_date']} to {sale['end_date']}: {sale['offer']} on {', '.join(products_by_id[p]['trip_name'] for p in sale['product_ids'].split(';'))}.")
+    if launch: facts.append(f":material/rocket_launch: **{launch['name']}** opens bookings on {launch['start_date']}.")
+    if top: facts.append(f":material/trending_up: **{top[0]['trip_name']}** has the fastest-growing bookings ({top[1]:+.0f}%).")
+    for p in low: facts.append(f":material/inventory_2: **{p['trip_name']}** has only {int(p['available_seats'])} seats left, so it gets targeted messages, not broad promotion.")
+    if data['Signals']: facts.append(f":material/hearing: {len(data['Signals'])} market signals, such as *{data['Signals'][0]['theme'].lower()}*, can inspire extra stories.")
+    with st.container(border=True):
+        st.markdown('**Key facts the plan will use**')
+        for fact in facts: st.markdown(fact)
     st.space('small')
-    source_mode=st.segmented_control('Input source',['Use saved data','Upload a workbook','Listening','Company channels','Competitor activity','Campaign briefs','Business events'],default='Use saved data')
+    st.markdown('**Explore the evidence (optional)**')
+    source_mode=st.segmented_control('Evidence source',['Use saved data','Upload a workbook','Listening','Company channels','Competitor activity','Campaign briefs','Business events'],default='Use saved data',
+                                     format_func=lambda x:{'Use saved data':'Sample data'}.get(x,x),label_visibility='collapsed')
     if source_mode=='Listening':
         render_listening(store,data['Products'],'demo',allow_add=True)
     if source_mode=='Company channels':
@@ -133,27 +213,32 @@ if step==steps[0]:
             try:
                 imported = validate(pd.read_excel(upload, sheet_name=None))
                 store.import_data(imported)
+                store.put('custom_workbook', True)
                 st.success('Workbook saved. Calendar entries affected by a changed workbook require review.')
                 st.rerun()
             except Exception as exc:
                 st.error('Import rejected; prior valid inputs retained.\n\n' + str(exc))
-        st.subheader('Explore your saved inputs')
+        st.markdown('**Sample data**')
         sheet=st.segmented_control('Dataset',list(data),default='Products')
         if sheet:
             st.dataframe(pd.DataFrame(data[sheet]),hide_index=True,width='stretch')
-        st.subheader('Booking-volume opportunities')
+        st.markdown('**Which trips are growing or slowing**')
         st.caption('Same definition for every product: booked travellers before cancellations, summed across channels; first versus last supplied month. Gross booking value is not net revenue. Inventory applies only to the listed departure and is never reduced by historical sales.')
         st.dataframe(pd.DataFrame([{'Product': p['trip_name'], 'Change %': change, 'Evidence': reason} for p,change,reason,_ in opportunities(data)]), hide_index=True)
-    st.button('Continue to planning controls',type='primary',icon=':material/arrow_forward:',on_click=navigate,args=(steps[1],))
+    st.button('Continue to step 2: Set direction',type='primary',icon=':material/arrow_forward:',on_click=navigate,args=(steps[1],))
 
 elif step==steps[1]:
     settings=store.get('frequency', {'social':3,'email':1,'sale_email':2})
-    st.subheader('Shape your next campaign plan')
-    st.caption('Rank what matters, then set your publishing rhythm.')
+    step_guide(2, 'Set direction',
+               'Tell the engine what matters most this month and how often to show up. Sale dates, launch dates and stock limits are always respected.',
+               ['Drag the four priorities into the order you want. The default order works well.',
+                'Check the channels and how many posts and emails per week.',
+                'Click **Save controls & build calendar** at the bottom.'],
+               tip='Use "Preview suggestions" to see how a different ranking changes the plan before saving anything.')
     window,priorities=st.columns([1,2],gap='large')
     with window,st.container(border=True,height='stretch'):
-        st.markdown('### :material/calendar_month: November 2026')
-        st.caption('1–30 November · Fixed demo planning window')
+        st.markdown(f'### :material/calendar_month: {plan_label}')
+        st.caption(f'{plan_first.day}–{plan_last.day} {plan_first:%B} · Demo planning month')
         st.markdown('**Always protected**')
         st.write(':material/check: Launch dates and offer eligibility')
         st.write(':material/check: Available product inventory')
@@ -199,10 +284,17 @@ elif step==steps[1]:
         st.button('View saved calendar',on_click=navigate,args=(steps[2],))
 
 elif step==steps[2]:
-    st.title('November 2026')
-    st.caption('Marketing calendar · Select an entry to review, edit or give feedback.')
+    st.title(plan_label)
     if 'build_notice' in st.session_state:
         st.success(st.session_state.pop('build_notice'))
+    if store.entries():
+        step_guide(3, 'Review plan',
+                   'Each entry is a proposal: a channel, a date, a topic and the evidence behind it. You decide what goes ahead.',
+                   ['**Click any entry in the calendar** to open it.',
+                    'Open **Supporting evidence** to see the facts behind it.',
+                    'Try **Draft with AI** if it is turned on. The AI may only cite those facts, and anything unsupported is flagged.',
+                    'Type your name and click **Approve proposal**, then continue to step 4.'],
+                   tip='The Portugal Coastal Walks email is a good one to start with.')
     st.sidebar.button('Adjust planning controls',icon=':material/tune:',on_click=navigate,args=(steps[1],))
     entries=store.entries()
     approved=sum(e['status']=='Approved' and not e.get('stale') for e in entries)
@@ -229,7 +321,8 @@ elif step==steps[2]:
     if not entries:
         with st.container(border=True):
             st.subheader('Your month is a blank canvas')
-            st.write('Open **Planning controls** to build your first plan from product launches, sales opportunities and the November sale. Or create your own entry below.')
+            st.write('Build your first plan from launches, sales opportunities and the sale, or create your own entry below.')
+            st.button('Build the demo plan now', type='primary', icon=':material/auto_awesome:', on_click=quick_build, key='empty_quick_build')
     elif not visible:
         st.info('No entries match these channels. Select a channel to see your plan.')
     if view=='Cards':
@@ -242,14 +335,14 @@ elif step==steps[2]:
             columns=st.columns(2)
             for col,e in zip(columns,ordered[start:start+2]):
                 with col:
-                    proposal_card(e,data['Products'],store,ROOT/'planner.sqlite',edit_proposal,reviewer,constraints(e,data),prefix='demo')
+                    proposal_card(e,data['Products'],store,DB,edit_proposal,reviewer,constraints(e,data),prefix='demo')
     elif view=='List':
         st.dataframe(pd.DataFrame([{'ID':e['id'],'Date':e['date'],'Channel':e['channel'],'Topic':e['topic'],'Campaign':e['campaign_id'],'Products':';'.join(e['product_ids']),'Status':'Stale' if e.get('stale') else e['status'],'Version':e['version']} for e in visible]),hide_index=True,width="stretch")
         if visible:
             choice=st.selectbox('Choose a proposal to review',[e['id'] for e in visible],format_func=lambda x:next(e['date']+' · '+e['topic'] for e in visible if e['id']==x))
             if st.button('Open selected proposal'): edit_proposal(choice)
     elif view=='Month':
-        selection=render_month(visible,overlays)
+        selection=render_month(visible,overlays,plan_first.year,plan_first.month)
         if selection.entry and selection.entry in {e['id'] for e in visible}:
             edit_proposal(selection.entry)
         elif selection.campaign:
@@ -258,14 +351,26 @@ elif step==steps[2]:
     if st.button('Create a proposal',icon=':material/add:'):
         edit_proposal('New entry')
     if entries:
-        st.download_button('Download calendar for review (CSV)',pd.DataFrame(entries).to_csv(index=False),'november-2026-calendar-review.csv','text/csv',help='Planning export may include drafts. This does not export publishable content.')
-    st.button('Continue to Creative',icon=':material/perm_media:',on_click=navigate,args=(steps[3],))
+        st.download_button('Download calendar for review (CSV)',pd.DataFrame(entries).to_csv(index=False),f'{plan_first:%Y-%m}-calendar-review.csv','text/csv',help='Planning export may include drafts. This does not export publishable content.')
+    st.button('Continue to step 4: Create content',type='primary',icon=':material/arrow_forward:',on_click=navigate,args=(steps[3],))
 elif step==steps[3]:
+    step_guide(4, 'Create content',
+               'Approved proposals become real email and social creative. Content gets its own approval, separate from the plan.',
+               ['Choose an approved proposal from the list.',
+                'Edit the copy, images and button links, then preview the result.',
+                'Approve the content and export it. Nothing is ever sent or published from here.'],
+               tip='Nothing to design yet? Go back to step 3 and approve a proposal first.')
     render_assets(store,data['Products'])
-    st.button('Continue to Learn',icon=':material/insights:',on_click=navigate,args=(steps[4],))
+    st.button('Continue to step 5: Learn',type='primary',icon=':material/arrow_forward:',on_click=navigate,args=(steps[4],))
 elif step==steps[4]:
+    step_guide(5, 'Learn',
+               'After campaigns run, results come back here. Each result is compared with a baseline and with the prediction made when the proposal was planned.',
+               ['Click **Load fictional sample results** to see how this works.',
+                'Read the learnings: what beat the baseline and what did not.',
+                'Add the suggested next questions to Listening, so the next plan looks for them.'],
+               tip='Results show what happened. They do not prove the content caused it.')
     render_learn(store,'demo',demo=True)
-with st.expander('How planning and approvals work'):
+with st.expander('Details: planning rules and approvals'):
 
     st.markdown('''### Planning and approvals
 1. Set frequency and generate suggestions. Weeks run Monday–Sunday, with partial weeks at month boundaries. Social frequency counts concepts, each adapted to Instagram and Facebook; a partial week is capped by its number of days.

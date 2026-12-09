@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 from proposal_context import EMAIL_OBJECTIVES, SEND_TIME, SEND_ZONE, demo_context
+from plan_window import data_window, window_label
 
 ROOT = Path(__file__).parent
 DEFAULT_PRIORITIES=['sale','launch','opportunities','signals']
@@ -134,7 +135,8 @@ def constraints(e, data):
     ps={p['product_id']:p for p in data['Products']}
     try: date.fromisoformat(e['date'])
     except ValueError: return ['Choose a valid scheduled date.']
-    if not '2026-11-01' <= e['date'] <= '2026-11-30': errors.append('Choose a date in November 2026.')
+    start, end = data_window(data)
+    if not start.isoformat() <= e['date'] <= end.isoformat(): errors.append(f'Choose a date in {window_label(start)}.')
     for field in ['channel','audience','objective','topic','rationale']:
         if not (e.get(field) or '').strip(): errors.append(f'{field.title()} is required.')
     if not e['product_ids']: errors.append('Select at least one product.')
@@ -178,8 +180,10 @@ def generate(data, social=3, email=1, sale_email=2, channels=None, sms=0, priori
     products={p['product_id']:p for p in data['Products']}
     ranked=opportunities(data)
     out=[]
-    for start in [date(2026,11,1)+timedelta(days=i) for i in range(30) if i==0 or (date(2026,11,1)+timedelta(days=i)).weekday()==0]:
-        end=min(date(2026,11,30),start+timedelta(days=6-start.weekday()))
+    month_first,month_last=data_window(data)
+    span=(month_last-month_first).days+1
+    for start in [month_first+timedelta(days=i) for i in range(span) if i==0 or (month_first+timedelta(days=i)).weekday()==0]:
+        end=min(month_last,start+timedelta(days=6-start.weekday()))
         days=[start+timedelta(days=i) for i in range((end-start).days+1)]
         sale=any(c['priority']==1 and c['start_date']<=end.isoformat() and c['end_date']>=start.isoformat() for c in data['Campaigns'])
         for channel,count in [('Social',social if social_channels else 0),('Email',(max(email,sale_email) if sale else email) if 'Email' in selected_channels else 0),('SMS',sms if 'SMS' in selected_channels else 0),('Ads',ads if advertising_channels else 0)]:

@@ -82,8 +82,8 @@ def month_data(entries,overlays,year=2026,month=11):
     return dict(weeks=weeks,overlays=overlays,icons={e['channel']:channel_svg(e['channel']) for e in entries})
 
 
-def render_month(entries,overlays):
-    return _MONTH(data=month_data(entries,overlays),key='integrated-month',on_entry_change=lambda:None,on_campaign_change=lambda:None)
+def render_month(entries,overlays,year=2026,month=11):
+    return _MONTH(data=month_data(entries,overlays,year,month),key='integrated-month',on_entry_change=lambda:None,on_campaign_change=lambda:None)
 
 
 @st.dialog('Campaign or event',width='large')

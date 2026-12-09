@@ -93,7 +93,6 @@ def export_assets(store):
 
 
 def render_assets(store,products):
-    st.title(':material/palette: Creative')
     st.caption('Approved plan → Draft creative → Content approval. Nothing is sent, published or activated.')
     entries=store.entries()
     approved=[e for e in entries if eligible_proposal(e,store)]
@@ -106,7 +105,7 @@ def render_assets(store,products):
     counts[2].metric('Approved creative',sum(a['status']=='Approved' and asset_is_current(a,all_entries.get(a['proposal_id']),store) for a in assets.values()))
     if stale:st.warning(f'{len(stale)} creative drafts need review because their calendar proposal changed or is no longer approved. They cannot be exported.')
     if not approved:
-        st.info('Approve a calendar proposal in Plan to start creating its creative.')
+        st.info('Approve a calendar proposal in step 3, Review plan, to start creating its content.')
         return
     requested=st.session_state.pop('creative_proposal',None)
     if requested in [e['id'] for e in approved]:st.session_state['creative_selection']=requested
